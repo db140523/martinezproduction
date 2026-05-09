@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Martinez Production - Messagerie Interne</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --primary: #1a1a2e;
+            --secondary: #16213e;
+            --accent: #e94560;
+            --accent-hover: #ff6b6b;
+            --text: #eaeaea;
+            --text-muted: #a0a0a0;
+            --bg-dark: #0f0f1a;
+            --bg-card: #1f1f3a;
+            --success: #00d26a;
+            --border: #2a2a4a;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, var(--bg-dark) 0%, var(--primary) 100%);
+            min-height: 100vh;
+            color: var(--text);
+        }
+
+        /* Auth */
+        .auth-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .auth-box { background: var(--bg-card); border-radius: 20px; padding: 40px; width: 100%; max-width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); border: 1px solid var(--border); }
+        .logo { text-align: center; margin-bottom: 30px; }
+        .logo h1 { font-size: 1.8rem; background: linear-gradient(135deg, var(--accent), #ff8a80); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .logo p { color: var(--text-muted); font-size: 0.9rem; margin-top: 5px; }
+        .auth-tabs { display: flex; margin-bottom: 30px; border-radius: 10px; overflow: hidden; background: var(--primary); }
+        .auth-tab { flex: 1; padding: 12px; text-align: center; cursor: pointer; transition: all 0.3s; border: none; background: transparent; color: var(--text-muted); font-size: 0.95rem; }
+        .auth-tab.active { background: var(--accent); color: white; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 0.9rem; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 14px 16px; border: 2px solid var(--border); border-radius: 10px; background: var(--primary); color: var(--text); font-size: 1rem; transition: border-color 0.3s; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--accent); }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.3s; }
+        .btn-primary { background: linear-gradient(135deg, var(--accent), #ff6b6b); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(233,69,96,0.4); }
+        .btn-secondary { background: var(--secondary); color: var(--text); border: 1px solid var(--border); }
+        .btn-danger { background: #dc3545; color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-small { padding: 8px 16px; font-size: 0.85rem; width: auto; }
+        .btn-broadcast { background: linear-gradient(135deg, #f5a623, #e67e22); color: white; border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.85rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s; }
+        .btn-broadcast:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(245,166,35,0.3); }
+
+        /* App Layout */
+        .app-container { display: none; height: 100vh; }
+        .app-container.active { display: flex; }
+
+        /* Sidebar — ÉLARGIE */
+        .sidebar { width: 380px; background: var(--secondary); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        .avatar { width: 45px; height: 45px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #ff8a80); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.1rem; overflow: hidden; cursor: pointer; }
+        .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+        .avatar:hover::after { content: '📷'; position: absolute; display: flex; }
+        .user-details h3 { font-size: 1rem; display: flex; align-items: center; gap: 6px; }
+        .user-role { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+        .header-actions { display: flex; gap: 8px; }
+        .icon-btn { width: 40px; height: 40px; border-radius: 10px; border: none; background: var(--primary); color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s; font-size: 1.1rem; position: relative; }
+        .icon-btn:hover { background: var(--accent); }
+        /* Incognito button active state */
+        .icon-btn.incognito-active { background: #2d2d50; border: 2px solid #7c3aed; color: #a78bfa; }
+        .icon-btn.incognito-active:hover { background: #7c3aed; color: white; }
+        .nav-tabs { display: flex; padding: 15px 24px; gap: 10px; }
+        .nav-tab { flex: 1; padding: 10px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; transition: all 0.3s; font-size: 0.85rem; }
+        .nav-tab.active { background: var(--accent); color: white; }
+        .search-box { padding: 0 24px 15px; }
+        .search-box input { width: 100%; padding: 12px 16px; border: none; border-radius: 10px; background: var(--primary); color: var(--text); }
+        .search-box input:focus { outline: none; }
+        .contacts-list, .conversations-list { flex: 1; overflow-y: auto; padding: 10px 14px; }
+        .contact-item, .conversation-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; cursor: pointer; transition: all 0.3s; margin-bottom: 5px; position: relative; }
+        .contact-item:hover, .conversation-item:hover, .contact-item.active, .conversation-item.active { background: var(--primary); }
+        .contact-avatar { width: 50px; height: 50px; border-radius: 50%; background: linear-gradient(135deg, #667eea, #764ba2); display: flex; align-items: center; justify-content: center; font-weight: bold; flex-shrink: 0; font-size: 0.95rem; overflow: hidden; }
+        .contact-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+        .contact-info { flex: 1; min-width: 0; }
+        .contact-name { font-weight: 600; display: flex; align-items: center; gap: 5px; font-size: 0.95rem; }
+        .contact-role-tag { font-size: 0.8rem; color: var(--text-muted); }
+        .last-message { font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .message-time { font-size: 0.75rem; color: var(--text-muted); }
+        .unread-badge { background: var(--accent); color: white; font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; min-width: 20px; text-align: center; }
+
+        /* Admin delete conv button on hover */
+        .conv-delete-btn { display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: #dc3545; color: white; border: none; border-radius: 6px; padding: 4px 8px; font-size: 0.7rem; cursor: pointer; z-index: 10; }
+        .conversation-item:hover .conv-delete-btn { display: block; }
+
+        /* Chat Area */
+        .chat-area { flex: 1; display: flex; flex-direction: column; background: var(--bg-dark); }
+        .chat-header { padding: 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--secondary); }
+        .chat-user-info { display: flex; align-items: center; gap: 12px; }
+        .chat-messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .message { max-width: 70%; display: flex; flex-direction: column; position: relative; }
+        .message:hover .msg-delete-btn { display: flex; }
+        .message.sent { align-self: flex-end; }
+        .message.received { align-self: flex-start; }
+        .message-bubble { padding: 12px 18px; border-radius: 18px; font-size: 0.95rem; line-height: 1.4; }
+        .message.sent .message-bubble { background: linear-gradient(135deg, var(--accent), #ff6b6b); color: white; border-bottom-right-radius: 4px; }
+        .message.received .message-bubble { background: var(--bg-card); color: var(--text); border-bottom-left-radius: 4px; }
+        .message-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 5px; display: flex; gap: 8px; align-items: center; }
+        .message.sent .message-meta { justify-content: flex-end; }
+        .read-receipt { font-size: 0.72rem; display: flex; align-items: center; gap: 3px; }
+        .read-receipt.seen { color: #4fc3f7; }
+        .read-receipt.delivered { color: var(--text-muted); }
+
+        /* Delete message button (admin only) */
+        .msg-delete-btn { display: none; position: absolute; top: 0; background: #dc3545; color: white; border: none; border-radius: 6px; padding: 3px 7px; font-size: 0.7rem; cursor: pointer; z-index: 5; }
+        .message.sent .msg-delete-btn { left: -36px; }
+        .message.received .msg-delete-btn { right: -36px; }
+
+        .chat-input-area { padding: 20px; border-top: 1px solid var(--border); background: var(--secondary); }
+        .chat-input-container { display: flex; gap: 12px; align-items: center; }
+        .chat-input { flex: 1; padding: 14px 20px; border: none; border-radius: 25px; background: var(--primary); color: var(--text); font-size: 0.95rem; }
+        .chat-input:focus { outline: none; }
+        .send-btn { width: 50px; height: 50px; border-radius: 50%; border: none; background: linear-gradient(135deg, var(--accent), #ff6b6b); color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s; font-size: 1.2rem; }
+        .send-btn:hover { transform: scale(1.1); }
+        .no-chat-selected { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); }
+        .no-chat-selected svg { width: 100px; height: 100px; margin-bottom: 20px; opacity: 0.5; }
+        .chat-content { display: none; flex-direction: column; flex: 1; }
+        .chat-content.active { display: flex; }
+
+        /* Incognito indicator banner */
+        .incognito-banner { background: linear-gradient(135deg, #2d2d50, #1a1a35); border-bottom: 1px solid #7c3aed; padding: 6px 20px; display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #a78bfa; }
+        .incognito-banner.hidden { display: none; }
+
+        /* Admin Panel */
+        .admin-panel { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; overflow-y: auto; padding: 20px; }
+        .admin-panel.active { display: flex; align-items: flex-start; justify-content: center; }
+        .admin-content { background: var(--bg-card); border-radius: 20px; width: 100%; max-width: 1000px; margin: 20px auto; overflow: hidden; }
+        .admin-header { padding: 25px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+        .admin-header h2 { font-size: 1.5rem; }
+        .close-btn { width: 40px; height: 40px; border-radius: 10px; border: none; background: var(--primary); color: var(--text); cursor: pointer; font-size: 1.5rem; }
+        .admin-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 20px; flex-wrap: wrap; }
+        .admin-tab { padding: 15px 20px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.3s; font-size: 0.9rem; }
+        .admin-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+        .admin-section { display: none; padding: 25px; }
+        .admin-section.active { display: block; }
+        .admin-section h3 { margin-bottom: 20px; font-size: 1.2rem; }
+        .user-table, .role-table { width: 100%; border-collapse: collapse; }
+        .user-table th, .user-table td, .role-table th, .role-table td { padding: 15px; text-align: left; border-bottom: 1px solid var(--border); }
+        .user-table th, .role-table th { background: var(--primary); color: var(--text-muted); font-weight: 600; font-size: 0.85rem; text-transform: uppercase; }
+        .user-table td, .role-table td { font-size: 0.95rem; }
+        .user-actions, .role-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .role-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 20px; font-size: 0.85rem; background: var(--primary); }
+        .color-preview { width: 14px; height: 14px; border-radius: 50%; }
+        .role-creator { background: var(--primary); padding: 20px; border-radius: 12px; margin-bottom: 25px; }
+        .role-creator h4 { margin-bottom: 15px; }
+        .role-form { display: grid; grid-template-columns: 1fr 1fr auto auto auto; gap: 15px; align-items: end; }
+        .role-form .form-group { margin-bottom: 0; }
+        .checkbox-group { display: flex; align-items: center; gap: 8px; padding: 14px 0; }
+        .checkbox-group input[type="checkbox"] { width: 20px; height: 20px; cursor: pointer; }
+
+        /* Toast */
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 10px; }
+        .toast { background: var(--bg-card); border: 1px solid var(--border); padding: 15px 25px; border-radius: 10px; display: flex; align-items: center; gap: 10px; animation: slideIn 0.3s ease; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        .toast.success { border-left: 4px solid var(--success); }
+        .toast.error { border-left: 4px solid var(--accent); }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1500; align-items: center; justify-content: center; padding: 20px; }
+        .modal.active { display: flex; }
+        .modal-content { background: var(--bg-card); border-radius: 20px; width: 100%; max-width: 520px; padding: 30px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+        .modal-header h3 { font-size: 1.3rem; }
+
+        /* Avatar upload in settings */
+        .avatar-upload-section { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; padding: 16px; background: var(--primary); border-radius: 12px; }
+        .avatar-preview { width: 70px; height: 70px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #ff8a80); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: bold; overflow: hidden; flex-shrink: 0; }
+        .avatar-preview img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+        .avatar-upload-btn { background: var(--secondary); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 16px; cursor: pointer; font-size: 0.9rem; transition: all 0.2s; }
+        .avatar-upload-btn:hover { border-color: var(--accent); }
+        #avatarFileInput { display: none; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--primary); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+        .hidden { display: none !important; }
+
+        /* ===== CERTIFIED BADGE ===== */
+        .cert-badge-wrap { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0; position: relative; }
+        .cert-badge-svg { width: 18px; height: 18px; filter: drop-shadow(0 1px 4px rgba(0,0,0,0.4)); animation: badgePulse 3s ease-in-out infinite; }
+        @keyframes badgePulse {
+            0%, 100% { filter: drop-shadow(0 1px 4px rgba(0,0,0,0.4)); }
+            50% { filter: drop-shadow(0 1px 8px rgba(255,255,255,0.25)) drop-shadow(0 0 6px currentColor); }
+        }
+
+        /* Group chat badge in sidebar */
+        .group-avatar { width: 50px; height: 50px; border-radius: 14px; background: linear-gradient(135deg, #667eea, #764ba2); display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+
+        /* Broadcast modal */
+        .recipient-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 100px; overflow-y: auto; }
+        .chip { background: var(--primary); border: 1px solid var(--border); border-radius: 20px; padding: 4px 12px; font-size: 0.8rem; display: flex; align-items: center; gap: 6px; cursor: pointer; transition: all 0.2s; }
+        .chip:hover, .chip.selected { background: var(--accent); border-color: var(--accent); color: white; }
+        .select-all-btn { font-size: 0.8rem; color: var(--accent); cursor: pointer; text-decoration: underline; background: none; border: none; cursor: pointer; }
+
+        /* Group creation */
+        .group-members-list { max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 8px; margin-top: 8px; }
+        .group-member-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+        .group-member-item:hover { background: var(--primary); }
+        .group-member-item input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }
+
+        /* Broadcast section in admin */
+        .broadcast-box { background: var(--primary); border-radius: 12px; padding: 20px; margin-bottom: 25px; border: 1px solid rgba(245,166,35,0.2); }
+        .broadcast-box h4 { margin-bottom: 15px; color: #f5a623; display: flex; align-items: center; gap: 8px; }
+
+        /* Connection status */
+        .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; margin-right: 4px; }
+        .connection-dot.offline { background: var(--accent); }
+
+        @media (max-width: 768px) {
+            .sidebar { width: 100%; position: absolute; z-index: 100; }
+            .role-form { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Auth -->
+<div class="auth-container" id="authContainer">
+    <div class="auth-box">
+        <div class="logo">
+            <h1>🎬 Martinez Production</h1>
+            <p>Messagerie Interne Sécurisée</p>
+        </div>
+        <div class="auth-tabs">
+            <button class="auth-tab active" data-tab="login">Connexion</button>
+            <button class="auth-tab" data-tab="register">Inscription</button>
+        </div>
+        <form id="loginForm" class="auth-form">
+            <div class="form-group"><label>Email professionnel</label><input type="email" id="loginEmail" required placeholder="votre@email.com"></div>
+            <div class="form-group"><label>Mot de passe</label><input type="password" id="loginPassword" required placeholder="••••••••"></div>
+            <button type="submit" class="btn btn-primary">Se connecter</button>
+        </form>
+        <form id="registerForm" class="auth-form hidden">
+            <div class="form-group"><label>Nom complet</label><input type="text" id="registerName" required placeholder="Jean Dupont"></div>
+            <div class="form-group"><label>Email professionnel</label><input type="email" id="registerEmail" required placeholder="votre@email.com"></div>
+            <div class="form-group"><label>Mot de passe</label><input type="password" id="registerPassword" required placeholder="Min. 6 caractères"></div>
+            <div class="form-group"><label>Confirmer le mot de passe</label><input type="password" id="registerConfirm" required placeholder="••••••••"></div>
+            <button type="submit" class="btn btn-primary">Créer mon compte</button>
+        </form>
+    </div>
+</div>
+
+<!-- App -->
+<div class="app-container" id="appContainer">
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <div class="user-info">
+                <div class="avatar" id="currentUserAvatar" title="Cliquez pour changer la photo (admin)" onclick="app.openAvatarUpload()">JD</div>
+                <div class="user-details">
+                    <h3>
+                        <span id="currentUserName">Jean Dupont</span>
+                        <span id="verifiedBadge" class="hidden"></span>
+                    </h3>
+                    <div class="user-role" id="currentUserRole">Employé</div>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="icon-btn" id="incognitoBtn" title="Mode Incognito (admin)" style="display:none" onclick="app.toggleIncognito()">🕵️</button>
+                <button class="icon-btn" id="newGroupBtn" title="Créer un groupe" style="display:none">👥</button>
+                <button class="icon-btn" id="adminBtn" title="Administration" style="display:none">⚙️</button>
+                <button class="icon-btn" id="settingsBtn" title="Paramètres">👤</button>
+                <button class="icon-btn" id="logoutBtn" title="Déconnexion">🚪</button>
+            </div>
+        </div>
+        <div class="nav-tabs">
+            <button class="nav-tab active" data-nav="messages">💬 Messages</button>
+            <button class="nav-tab" data-nav="contacts">👥 Contacts</button>
+        </div>
+        <div class="search-box"><input type="text" id="searchInput" placeholder="Rechercher..."></div>
+        <div class="conversations-list" id="conversationsList"></div>
+        <div class="contacts-list hidden" id="contactsList"></div>
+    </div>
+
+    <div class="chat-area">
+        <div class="no-chat-selected" id="noChatSelected">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <h3>Bienvenue sur la messagerie</h3>
+            <p>Sélectionnez une conversation ou un contact pour commencer</p>
+        </div>
+        <div class="chat-content" id="chatContent">
+            <!-- Incognito banner -->
+            <div class="incognito-banner hidden" id="incognitoBanner">
+                🕵️ <strong>Mode Incognito actif</strong> — Vous lisez les messages sans générer de confirmation de lecture.
+            </div>
+            <div class="chat-header">
+                <div class="chat-user-info">
+                    <div class="contact-avatar" id="chatAvatar">AB</div>
+                    <div class="contact-info">
+                        <div class="contact-name">
+                            <span id="chatUserName">Alice Bernard</span>
+                            <span id="chatVerifiedBadge" class="hidden"></span>
+                        </div>
+                        <div class="contact-role-tag" id="chatUserRole">Designer</div>
+                    </div>
+                </div>
+                <!-- Admin: delete conversation button -->
+                <button id="deleteConvBtn" class="btn btn-danger btn-small" style="display:none" onclick="app.deleteConversation()">🗑️ Supprimer la conv.</button>
+            </div>
+            <div class="chat-messages" id="chatMessages"></div>
+            <div class="chat-input-area">
+                <div class="chat-input-container">
+                    <input type="text" class="chat-input" id="messageInput" placeholder="Écrivez votre message...">
+                    <button class="send-btn" id="sendBtn">➤</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Admin Panel -->
+<div class="admin-panel" id="adminPanel">
+    <div class="admin-content">
+        <div class="admin-header">
+            <h2>🛠️ Panel d'Administration</h2>
+            <button class="close-btn" id="closeAdminBtn">×</button>
+        </div>
+        <div class="admin-tabs">
+            <button class="admin-tab active" data-admin="users">👥 Utilisateurs</button>
+            <button class="admin-tab" data-admin="roles">🏷️ Rôles</button>
+            <button class="admin-tab" data-admin="broadcast">📢 Broadcast</button>
+            <button class="admin-tab" data-admin="messages">📨 Messages</button>
+        </div>
+
+        <!-- Users -->
+        <div class="admin-section active" id="usersSection">
+            <h3>Gestion des Utilisateurs</h3>
+            <table class="user-table">
+                <thead><tr><th>Utilisateur</th><th>Email</th><th>Rôle</th><th>Vérifié</th><th>Actions</th></tr></thead>
+                <tbody id="usersTableBody"></tbody>
+            </table>
+        </div>
+
+        <!-- Roles -->
+        <div class="admin-section" id="rolesSection">
+            <h3>Gestion des Rôles</h3>
+            <div class="role-creator">
+                <h4>➕ Créer un nouveau rôle</h4>
+                <div class="role-form">
+                    <div class="form-group"><label>Nom du rôle</label><input type="text" id="newRoleName" placeholder="Ex: Directeur Artistique"></div>
+                    <div class="form-group"><label>Couleur</label><input type="color" id="newRoleColor" value="#e94560"></div>
+                    <div class="checkbox-group"><input type="checkbox" id="newRoleVerified"><label for="newRoleVerified">Badge certifié</label></div>
+                    <div class="checkbox-group"><input type="checkbox" id="newRoleAdmin"><label for="newRoleAdmin">Permissions admin</label></div>
+                    <button class="btn btn-primary btn-small" id="createRoleBtn">Créer</button>
+                </div>
+            </div>
+            <table class="role-table">
+                <thead><tr><th>Rôle</th><th>Couleur</th><th>Certifié</th><th>Admin</th><th>Membres</th><th>Actions</th></tr></thead>
+                <tbody id="rolesTableBody"></tbody>
+            </table>
+        </div>
+
+        <!-- Broadcast -->
+        <div class="admin-section" id="broadcastSection">
+            <h3>📢 Message Broadcast</h3>
+            <div class="broadcast-box">
+                <h4>📣 Envoyer à plusieurs utilisateurs</h4>
+                <div class="form-group">
+                    <label>Sélectionner les destinataires</label>
+                    <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+                        <button class="select-all-btn" onclick="app.selectAllBroadcast()">Tout sélectionner</button>
+                        <button class="select-all-btn" onclick="app.clearBroadcast()">Tout désélectionner</button>
+                    </div>
+                    <div class="recipient-chips" id="broadcastChips"></div>
+                </div>
+                <div class="form-group"><label>Message</label><textarea id="broadcastMessage" rows="4" placeholder="Votre message à diffuser..."></textarea></div>
+                <button class="btn-broadcast" onclick="app.sendBroadcast()">📣 Envoyer le broadcast</button>
+            </div>
+        </div>
+
+        <!-- Messages Stats -->
+        <div class="admin-section" id="messagesSection">
+            <h3>Aperçu des Messages</h3>
+            <div id="messagesStats"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal" id="settingsModal">
+    <div class="modal-content">
+        <div class="modal-header"><h3>⚙️ Paramètres du compte</h3><button class="close-btn" id="closeSettingsBtn">×</button></div>
+        <!-- Avatar section (admin only) -->
+        <div class="avatar-upload-section" id="avatarSection" style="display:none">
+            <div class="avatar-preview" id="settingsAvatarPreview">JD</div>
+            <div>
+                <div style="font-weight:600;margin-bottom:6px">Photo de profil</div>
+                <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px">JPG, PNG · Max 5MB</div>
+                <label class="avatar-upload-btn" for="avatarFileInput">📷 Choisir une photo</label>
+                <input type="file" id="avatarFileInput" accept="image/*" onchange="app.handleAvatarUpload(event)">
+                <button class="btn btn-danger btn-small" style="margin-top:8px;display:block" onclick="app.removeAvatar()">🗑️ Supprimer</button>
+            </div>
+        </div>
+        <form id="settingsForm">
+            <div class="form-group"><label>Nom complet</label><input type="text" id="settingsName"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="settingsEmail" disabled></div>
+            <div class="form-group"><label>Nouveau mot de passe (laisser vide pour ne pas changer)</label><input type="password" id="settingsPassword" placeholder="••••••••"></div>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </form>
+    </div>
+</div>
+
+<!-- Edit User Modal -->
+<div class="modal" id="editUserModal">
+    <div class="modal-content">
+        <div class="modal-header"><h3>✏️ Modifier l'utilisateur</h3><button class="close-btn" id="closeEditUserBtn">×</button></div>
+        <form id="editUserForm">
+            <input type="hidden" id="editUserId">
+            <div class="form-group"><label>Nom complet</label><input type="text" id="editUserName"></div>
+            <div class="form-group"><label>Rôle</label><select id="editUserRole"></select></div>
+            <div class="checkbox-group"><input type="checkbox" id="editUserVerified"><label for="editUserVerified">Compte certifié (badge premium)</label></div>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </form>
+    </div>
+</div>
+
+<!-- Create Group Modal -->
+<div class="modal" id="createGroupModal">
+    <div class="modal-content" style="max-width:480px">
+        <div class="modal-header"><h3>👥 Créer un groupe</h3><button class="close-btn" onclick="document.getElementById('createGroupModal').classList.remove('active')">×</button></div>
+        <div class="form-group"><label>Nom du groupe</label><input type="text" id="groupName" placeholder="Ex: Équipe Prod, Direction..."></div>
+        <div class="form-group">
+            <label>Emoji du groupe</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px" id="groupEmojiPicker">
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid var(--accent)" data-emoji="🎬">🎬</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="🎥">🎥</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="🎙️">🎙️</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="📽️">📽️</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="🎞️">🎞️</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="💼">💼</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="📢">📢</span>
+                <span style="font-size:1.5rem;cursor:pointer;padding:4px 8px;border-radius:8px;border:2px solid transparent" data-emoji="🌟">🌟</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Membres (sélectionnez au moins 1)</label>
+            <div class="group-members-list" id="groupMembersList"></div>
+        </div>
+        <button class="btn btn-primary" onclick="app.createGroup()" style="margin-top:10px">Créer le groupe</button>
+    </div>
+</div>
+
+<!-- Hidden file input for avatar -->
+<input type="file" id="globalAvatarInput" accept="image/*" style="display:none" onchange="app.handleAvatarUpload(event)">
+
+<script>
+// ===== CONFIGURATION =====
+// En local : http://localhost:3000
+// En production : remplacez par l'URL de votre serveur déployé
+const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    ? `http://${window.location.hostname}:3000`
+    : window.location.origin;
+
+class MartinezMessenger {
+    constructor() {
+        this.currentUser = null;
+        this.selectedChat = null;
+        this.ADMIN_EMAIL = 'admin@martinez.com';
+        this.selectedGroupEmoji = '🎬';
+        this.broadcastSelected = new Set();
+        this.incognitoMode = false;
+        this.socket = null;
+        this.users = [];
+        this.roles = [];
+        this.messages = [];
+        this.groups = [];
+        this.refreshInterval = null;
+        this.bindEvents();
+        this.checkAuth();
+    }
+
+    /* ===== API HELPERS ===== */
+    async api(method, path, body = null) {
+        const opts = {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: body ? JSON.stringify(body) : undefined
+        };
+        try {
+            const res = await fetch(API_BASE + path, opts);
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Erreur réseau');
+            return data;
+        } catch (e) {
+            this.showToast(e.message, 'error');
+            throw e;
+        }
+    }
+
+    async loadAllData() {
+        try {
+            [this.users, this.roles, this.messages, this.groups] = await Promise.all([
+                this.api('GET', '/api/users'),
+                this.api('GET', '/api/roles'),
+                this.api('GET', '/api/messages'),
+                this.api('GET', '/api/groups')
+            ]);
+        } catch (e) { /* handled */ }
+    }
+
+    getUsers() { return this.users; }
+    getRoles() { return this.roles; }
+    getMessages() { return this.messages; }
+    getGroups() { return this.groups; }
+
+    /* ===== SOCKET.IO ===== */
+    initSocket() {
+        this.socket = io(API_BASE);
+        this.socket.emit('user_online', this.currentUser.id);
+
+        this.socket.on('new_message', (msg) => {
+            if (!this.messages.find(m => m.id === msg.id)) {
+                this.messages.push(msg);
+                this.loadConversations();
+                if (this.selectedChat) {
+                    const isRelevant = (this.selectedChat.type === 'group' && msg.groupId === this.selectedChat.id) ||
+                        (this.selectedChat.type === 'user' && (msg.senderId === this.selectedChat.id || msg.receiverId === this.selectedChat.id));
+                    if (isRelevant) {
+                        this.loadMessages();
+                        if (!this.incognitoMode) this.doMarkAsRead();
+                    }
+                }
+            }
+        });
+
+        this.socket.on('messages_read', ({ senderId, receiverId, readAt }) => {
+            this.messages.forEach(m => {
+                if (m.senderId === senderId && m.receiverId === receiverId) { m.read = true; m.readAt = readAt; }
+            });
+            if (this.selectedChat) this.loadMessages();
+        });
+
+        this.socket.on('group_messages_read', ({ groupId, userId, readAt }) => {
+            this.messages.forEach(m => {
+                if (m.type === 'group' && m.groupId === groupId && !(m.readBy || []).includes(userId)) {
+                    m.readBy = [...(m.readBy || []), userId]; m.readAt = readAt;
+                }
+            });
+            if (this.selectedChat?.type === 'group') this.loadMessages();
+        });
+
+        this.socket.on('message_deleted', ({ messageId }) => {
+            this.messages = this.messages.filter(m => m.id !== messageId);
+            this.loadMessages(); this.loadConversations();
+        });
+
+        this.socket.on('conversation_deleted', ({ userId1, userId2 }) => {
+            this.messages = this.messages.filter(m => !(
+                (m.senderId === userId1 && m.receiverId === userId2) ||
+                (m.senderId === userId2 && m.receiverId === userId1)
+            ));
+            if (this.selectedChat?.type === 'user' &&
+                (this.selectedChat.id === userId1 || this.selectedChat.id === userId2)) {
+                this.selectedChat = null;
+                document.getElementById('chatContent').classList.remove('active');
+                document.getElementById('noChatSelected').style.display = '';
+            }
+            this.loadConversations();
+        });
+
+        this.socket.on('group_deleted', ({ groupId }) => {
+            this.groups = this.groups.filter(g => g.id !== groupId);
+            this.messages = this.messages.filter(m => m.groupId !== groupId);
+            if (this.selectedChat?.type === 'group' && this.selectedChat.id === groupId) {
+                this.selectedChat = null;
+                document.getElementById('chatContent').classList.remove('active');
+                document.getElementById('noChatSelected').style.display = '';
+            }
+            this.loadConversations();
+        });
+
+        this.socket.on('user_updated', ({ userId, avatar }) => {
+            const u = this.users.find(u => u.id === userId);
+            if (u) { u.avatar = avatar; }
+            if (this.currentUser?.id === userId) { this.currentUser.avatar = avatar; this.updateUserInfo(); }
+            this.loadConversations();
+        });
+
+        this.socket.on('user_deleted', ({ userId }) => {
+            this.users = this.users.filter(u => u.id !== userId);
+            this.loadConversations();
+        });
+
+        this.socket.on('group_created', (group) => {
+            if (!this.groups.find(g => g.id === group.id)) {
+                this.groups.push(group);
+                this.loadConversations();
+            }
+        });
+    }
+
+    /* ===== CERTIFIED BADGE ===== */
+    buildBadge(roleColor) {
+        const c = roleColor || '#1da1f2';
+        const svgId = 'grad_' + Math.random().toString(36).substr(2,6);
+        return `<span class="cert-badge-wrap" title="Compte certifié">
+<svg class="cert-badge-svg" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="${svgId}a" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="${this.lighten(c,70)}"/>
+      <stop offset="55%" stop-color="${c}"/>
+      <stop offset="100%" stop-color="${this.darken(c,40)}"/>
+    </radialGradient>
+    <radialGradient id="${svgId}b" cx="50%" cy="20%" r="80%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.6)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+  </defs>
+  <circle cx="12" cy="12" r="11" fill="none" stroke="${c}" stroke-width="0.5" opacity="0.3"/>
+  <circle cx="12" cy="12" r="10" fill="url(#${svgId}a)"/>
+  <circle cx="12" cy="12" r="9.2" fill="url(#${svgId}b)"/>
+  <path d="M12 2.5 L13.2 8.8 L19.2 6.8 L15.5 11.8 L21 14 L15 14.2 L16.5 20.5 L12 16.5 L7.5 20.5 L9 14.2 L3 14 L8.5 11.8 L4.8 6.8 L10.8 8.8 Z" fill="${c}" opacity="0.18"/>
+  <path d="M7.5 12.2 L10.5 15.2 L16.5 9" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="9.5" cy="8.5" rx="2.5" ry="1.5" fill="white" opacity="0.25" transform="rotate(-30 9.5 8.5)"/>
+</svg></span>`;
+    }
+
+    lighten(hex, amt) {
+        if (!hex || hex[0] !== '#') return hex;
+        let [r,g,b] = [hex.slice(1,3),hex.slice(3,5),hex.slice(5,7)].map(x=>Math.min(255,parseInt(x,16)+amt));
+        return '#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+    }
+    darken(hex, amt) {
+        if (!hex || hex[0] !== '#') return hex;
+        let [r,g,b] = [hex.slice(1,3),hex.slice(3,5),hex.slice(5,7)].map(x=>Math.max(0,parseInt(x,16)-amt));
+        return '#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+    }
+
+    /* ===== AUTH ===== */
+    checkAuth() {
+        const session = localStorage.getItem('mp_session');
+        if (session) {
+            try {
+                const s = JSON.parse(session);
+                this.currentUser = s.user;
+                this.showApp();
+                return;
+            } catch {}
+        }
+        this.showAuth();
+    }
+
+    showAuth() { document.getElementById('authContainer').style.display = 'flex'; document.getElementById('appContainer').classList.remove('active'); }
+
+    async showApp() {
+        document.getElementById('authContainer').style.display = 'none';
+        document.getElementById('appContainer').classList.add('active');
+        await this.loadAllData();
+        // Refresh currentUser from server data
+        const fresh = this.users.find(u => u.id === this.currentUser.id);
+        if (fresh) this.currentUser = fresh;
+        this.updateUserInfo();
+        this.loadConversations();
+        this.checkAdminPermission();
+        this.initSocket();
+        // Auto-refresh every 10s as fallback
+        this.refreshInterval = setInterval(() => this.silentRefresh(), 10000);
+    }
+
+    async silentRefresh() {
+        if (!this.currentUser) return;
+        try {
+            [this.messages, this.groups] = await Promise.all([
+                this.api('GET', '/api/messages'),
+                this.api('GET', '/api/groups')
+            ]);
+            this.loadConversations();
+            if (this.selectedChat) this.loadMessages();
+        } catch {}
+    }
+
+    async handleLogin() {
+        const email = document.getElementById('loginEmail').value;
+        const pw = document.getElementById('loginPassword').value;
+        try {
+            const data = await this.api('POST', '/api/auth/login', { email, password: pw });
+            this.currentUser = data.user;
+            localStorage.setItem('mp_session', JSON.stringify({ user: data.user }));
+            this.showApp();
+            this.showToast(`Bienvenue, ${data.user.name}!`);
+        } catch {}
+    }
+
+    async handleRegister() {
+        const name = document.getElementById('registerName').value.trim();
+        const email = document.getElementById('registerEmail').value.trim();
+        const pw = document.getElementById('registerPassword').value;
+        const confirm = document.getElementById('registerConfirm').value;
+        if (pw !== confirm) { this.showToast('Les mots de passe ne correspondent pas', 'error'); return; }
+        if (pw.length < 6) { this.showToast('Mot de passe trop court (min. 6)', 'error'); return; }
+        try {
+            const data = await this.api('POST', '/api/auth/register', { name, email, password: pw });
+            this.currentUser = data.user;
+            localStorage.setItem('mp_session', JSON.stringify({ user: data.user }));
+            this.showApp();
+            this.showToast('Compte créé avec succès!');
+        } catch {}
+    }
+
+    /* ===== PERMISSIONS ===== */
+    hasAdminAccess() {
+        if (!this.currentUser) return false;
+        if (this.currentUser.email === this.ADMIN_EMAIL) return true;
+        const role = this.roles.find(r => r.id === this.currentUser.roleId);
+        return !!(role && role.isAdmin);
+    }
+
+    checkAdminPermission() {
+        const isAdmin = this.hasAdminAccess();
+        document.getElementById('adminBtn').style.display = isAdmin ? 'flex' : 'none';
+        document.getElementById('newGroupBtn').style.display = isAdmin ? 'flex' : 'none';
+        document.getElementById('incognitoBtn').style.display = isAdmin ? 'flex' : 'none';
+        // Show avatar upload only for admins
+        document.getElementById('currentUserAvatar').style.cursor = isAdmin ? 'pointer' : 'default';
+        document.getElementById('currentUserAvatar').title = isAdmin ? 'Cliquez pour changer la photo' : '';
+    }
+
+    /* ===== INCOGNITO MODE ===== */
+    toggleIncognito() {
+        this.incognitoMode = !this.incognitoMode;
+        const btn = document.getElementById('incognitoBtn');
+        const banner = document.getElementById('incognitoBanner');
+        if (this.incognitoMode) {
+            btn.classList.add('incognito-active');
+            btn.title = 'Mode Incognito ACTIF — cliquez pour désactiver';
+            banner.classList.remove('hidden');
+            this.showToast('🕵️ Mode Incognito activé — lecture invisible', 'success');
+        } else {
+            btn.classList.remove('incognito-active');
+            btn.title = 'Mode Incognito (admin)';
+            banner.classList.add('hidden');
+            this.showToast('Mode Incognito désactivé', 'success');
+        }
+    }
+
+    /* ===== AVATAR ===== */
+    openAvatarUpload() {
+        if (!this.hasAdminAccess()) return;
+        document.getElementById('globalAvatarInput').click();
+    }
+
+    async handleAvatarUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) { this.showToast('Fichier trop lourd (max 5MB)', 'error'); return; }
+
+        const formData = new FormData();
+        formData.append('avatar', file);
+
+        try {
+            const res = await fetch(`${API_BASE}/api/users/${this.currentUser.id}/avatar`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            this.currentUser.avatar = data.avatar;
+            // Update in users array
+            const u = this.users.find(u => u.id === this.currentUser.id);
+            if (u) u.avatar = data.avatar;
+            this.updateUserInfo();
+            this.showToast('Photo de profil mise à jour!');
+            // Refresh settings preview
+            this.refreshSettingsAvatar();
+        } catch (e) { this.showToast(e.message || 'Erreur upload', 'error'); }
+        event.target.value = '';
+    }
+
+    async removeAvatar() {
+        if (!confirm('Supprimer la photo de profil?')) return;
+        try {
+            const users = await this.api('PUT', `/api/users/${this.currentUser.id}`, { avatar: null });
+            this.currentUser.avatar = null;
+            const u = this.users.find(u => u.id === this.currentUser.id);
+            if (u) u.avatar = null;
+            this.updateUserInfo();
+            this.refreshSettingsAvatar();
+            this.showToast('Photo supprimée');
+        } catch {}
+    }
+
+    refreshSettingsAvatar() {
+        const preview = document.getElementById('settingsAvatarPreview');
+        if (!preview) return;
+        if (this.currentUser.avatar) {
+            preview.innerHTML = `<img src="${API_BASE}${this.currentUser.avatar}" alt="avatar">`;
+        } else {
+            preview.innerHTML = this.getInitials(this.currentUser.name);
+        }
+    }
+
+    /* ===== USER INFO ===== */
+    updateUserInfo() {
+        const role = this.roles.find(r => r.id === this.currentUser.roleId);
+        const av = document.getElementById('currentUserAvatar');
+        if (this.currentUser.avatar) {
+            av.innerHTML = `<img src="${API_BASE}${this.currentUser.avatar}" alt="avatar">`;
+        } else {
+            av.textContent = this.getInitials(this.currentUser.name);
+        }
+        const nameColor = (this.currentUser.verified && role) ? role.color : '';
+        document.getElementById('currentUserName').style.color = nameColor;
+        document.getElementById('currentUserName').textContent = this.currentUser.name;
+        document.getElementById('currentUserRole').textContent = role?.name || 'Employé';
+        const badge = document.getElementById('verifiedBadge');
+        if (this.currentUser.verified && role) {
+            badge.innerHTML = this.buildBadge(role.color);
+            badge.classList.remove('hidden');
+        } else { badge.classList.add('hidden'); }
+        // Update session
+        localStorage.setItem('mp_session', JSON.stringify({ user: this.currentUser }));
+    }
+
+    getInitials(name) { return (name||'?').split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2); }
+
+    renderAvatar(user, size = 50, radius = '50%') {
+        if (user.avatar) {
+            return `<div class="contact-avatar" style="width:${size}px;height:${size}px;border-radius:${radius};overflow:hidden;flex-shrink:0"><img src="${API_BASE}${user.avatar}" style="width:100%;height:100%;object-fit:cover" alt="${this.escapeHtml(user.name)}"></div>`;
+        }
+        const role = this.roles.find(r => r.id === user.roleId);
+        return `<div class="contact-avatar" style="width:${size}px;height:${size}px;border-radius:${radius};background:${role?.color||'#667eea'};font-size:${size*0.35}px">${this.getInitials(user.name)}</div>`;
+    }
+
+    /* ===== CONVERSATIONS ===== */
+    loadConversations() {
+        const msgs = this.messages;
+        const groups = this.groups;
+        const list = document.getElementById('conversationsList');
+        list.innerHTML = '';
+        const isAdmin = this.hasAdminAccess();
+
+        const conversations = {};
+        msgs.forEach(msg => {
+            if (msg.type === 'group') {
+                const g = groups.find(gr => gr.id === msg.groupId);
+                if (!g || !g.members.includes(this.currentUser.id)) return;
+                const key = 'group_' + msg.groupId;
+                if (!conversations[key] || new Date(msg.timestamp) > new Date(conversations[key].timestamp)) conversations[key] = msg;
+            } else {
+                if (msg.senderId === this.currentUser.id || msg.receiverId === this.currentUser.id) {
+                    const otherId = msg.senderId === this.currentUser.id ? msg.receiverId : msg.senderId;
+                    const key = 'user_' + otherId;
+                    if (!conversations[key] || new Date(msg.timestamp) > new Date(conversations[key].timestamp)) conversations[key] = msg;
+                }
+            }
+        });
+
+        if (Object.keys(conversations).length === 0) {
+            list.innerHTML = '<p style="padding:20px;color:var(--text-muted);text-align:center;">Aucune conversation. Allez dans Contacts!</p>';
+            return;
+        }
+
+        Object.entries(conversations)
+            .sort((a, b) => new Date(b[1].timestamp) - new Date(a[1].timestamp))
+            .forEach(([key, msg]) => {
+                if (key.startsWith('group_')) {
+                    const groupId = key.replace('group_', '');
+                    const g = groups.find(gr => gr.id === groupId);
+                    if (!g) return;
+                    const unread = msgs.filter(m => m.type === 'group' && m.groupId === groupId && m.senderId !== this.currentUser.id && !(m.readBy || []).includes(this.currentUser.id)).length;
+                    const item = document.createElement('div');
+                    item.className = 'conversation-item';
+                    item.innerHTML = `
+                        <div class="group-avatar" style="font-size:1.4rem">${g.emoji||'👥'}</div>
+                        <div class="contact-info">
+                            <div class="contact-name">${this.escapeHtml(g.name)}</div>
+                            <div class="last-message">${this.escapeHtml(msg.content?.substring(0,40)||'')}</div>
+                        </div>
+                        <div>
+                            <div class="message-time">${this.formatTime(msg.timestamp)}</div>
+                            ${unread > 0 ? `<div class="unread-badge">${unread}</div>` : ''}
+                        </div>
+                        ${isAdmin ? `<button class="conv-delete-btn" onclick="event.stopPropagation();app.deleteGroup('${g.id}')">🗑️ Suppr.</button>` : ''}`;
+                    item.addEventListener('click', () => this.openGroupChat(g));
+                    list.appendChild(item);
+                } else {
+                    const userId = key.replace('user_', '');
+                    const user = this.users.find(u => u.id === userId);
+                    if (!user) return;
+                    const role = this.roles.find(r => r.id === user.roleId);
+                    const unread = msgs.filter(m => m.senderId === userId && m.receiverId === this.currentUser.id && !m.read).length;
+                    const item = document.createElement('div');
+                    item.className = 'conversation-item';
+                    const nameColor = (user.verified && role) ? role.color : '';
+                    const avatarHtml = user.avatar
+                        ? `<div class="contact-avatar" style="overflow:hidden"><img src="${API_BASE}${user.avatar}" style="width:100%;height:100%;object-fit:cover" alt="${this.escapeHtml(user.name)}"></div>`
+                        : `<div class="contact-avatar" style="background:${role?.color||'#667eea'}">${this.getInitials(user.name)}</div>`;
+                    item.innerHTML = `
+                        ${avatarHtml}
+                        <div class="contact-info">
+                            <div class="contact-name" style="color:${nameColor}">${this.escapeHtml(user.name)}${user.verified && role ? this.buildBadge(role.color) : ''}</div>
+                            <div class="last-message">${this.escapeHtml(msg.content?.substring(0,40)||'')}</div>
+                        </div>
+                        <div>
+                            <div class="message-time">${this.formatTime(msg.timestamp)}</div>
+                            ${unread > 0 ? `<div class="unread-badge">${unread}</div>` : ''}
+                        </div>
+                        ${isAdmin ? `<button class="conv-delete-btn" onclick="event.stopPropagation();app.deleteConversationById('${this.currentUser.id}','${userId}')">🗑️ Suppr.</button>` : ''}`;
+                    item.addEventListener('click', () => this.openChat(user));
+                    list.appendChild(item);
+                }
+            });
+    }
+
+    /* ===== CONTACTS ===== */
+    loadContacts() {
+        const users = this.users.filter(u => u.id !== this.currentUser.id);
+        const list = document.getElementById('contactsList');
+        list.innerHTML = '';
+        users.forEach(user => {
+            const role = this.roles.find(r => r.id === user.roleId);
+            const nameColor = (user.verified && role) ? role.color : '';
+            const item = document.createElement('div');
+            item.className = 'contact-item';
+            const avatarHtml = user.avatar
+                ? `<div class="contact-avatar" style="overflow:hidden"><img src="${API_BASE}${user.avatar}" style="width:100%;height:100%;object-fit:cover" alt="${this.escapeHtml(user.name)}"></div>`
+                : `<div class="contact-avatar" style="background:${role?.color||'#667eea'}">${this.getInitials(user.name)}</div>`;
+            item.innerHTML = `
+                ${avatarHtml}
+                <div class="contact-info">
+                    <div class="contact-name" style="color:${nameColor}">${this.escapeHtml(user.name)}${user.verified && role ? this.buildBadge(role.color) : ''}</div>
+                    <div class="contact-role-tag">${this.escapeHtml(role?.name||'Employé')}</div>
+                </div>`;
+            item.addEventListener('click', () => this.openChat(user));
+            list.appendChild(item);
+        });
+    }
+
+    /* ===== OPEN CHAT (USER) ===== */
+    openChat(user) {
+        this.selectedChat = { type: 'user', id: user.id, data: user };
+        document.getElementById('noChatSelected').style.display = 'none';
+        document.getElementById('chatContent').classList.add('active');
+        const role = this.roles.find(r => r.id === user.roleId);
+        const av = document.getElementById('chatAvatar');
+        if (user.avatar) {
+            av.style.background = '';
+            av.style.overflow = 'hidden';
+            av.innerHTML = `<img src="${API_BASE}${user.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%" alt="${this.escapeHtml(user.name)}">`;
+        } else {
+            av.innerHTML = this.getInitials(user.name);
+            av.style.background = role?.color || '#667eea';
+            av.style.borderRadius = '50%';
+        }
+        const nameColor = (user.verified && role) ? role.color : '';
+        document.getElementById('chatUserName').textContent = user.name;
+        document.getElementById('chatUserName').style.color = nameColor;
+        document.getElementById('chatUserRole').textContent = role?.name || 'Employé';
+        const cb = document.getElementById('chatVerifiedBadge');
+        if (user.verified && role) { cb.innerHTML = this.buildBadge(role.color); cb.classList.remove('hidden'); }
+        else { cb.classList.add('hidden'); }
+
+        // Show delete conversation button for admins
+        document.getElementById('deleteConvBtn').style.display = this.hasAdminAccess() ? 'block' : 'none';
+        // Update incognito banner
+        document.getElementById('incognitoBanner').classList.toggle('hidden', !this.incognitoMode);
+
+        this.loadMessages();
+        if (!this.incognitoMode) this.doMarkAsRead();
+    }
+
+    /* ===== OPEN GROUP CHAT ===== */
+    openGroupChat(group) {
+        this.selectedChat = { type: 'group', id: group.id, data: group };
+        document.getElementById('noChatSelected').style.display = 'none';
+        document.getElementById('chatContent').classList.add('active');
+        const av = document.getElementById('chatAvatar');
+        av.innerHTML = group.emoji || '👥';
+        av.style.background = 'linear-gradient(135deg,#667eea,#764ba2)';
+        av.style.borderRadius = '12px';
+        av.style.fontSize = '1.4rem';
+        document.getElementById('chatUserName').textContent = group.name;
+        document.getElementById('chatUserName').style.color = '';
+        const members = this.users.filter(u => group.members.includes(u.id));
+        document.getElementById('chatUserRole').textContent = `Groupe · ${members.length} membres`;
+        document.getElementById('chatVerifiedBadge').classList.add('hidden');
+        document.getElementById('deleteConvBtn').style.display = this.hasAdminAccess() ? 'block' : 'none';
+        document.getElementById('deleteConvBtn').textContent = '🗑️ Supprimer le groupe';
+        document.getElementById('incognitoBanner').classList.toggle('hidden', !this.incognitoMode);
+
+        this.loadMessages();
+        if (!this.incognitoMode) this.doMarkGroupAsRead();
+    }
+
+    /* ===== LOAD MESSAGES ===== */
+    loadMessages() {
+        if (!this.selectedChat) return;
+        const container = document.getElementById('chatMessages');
+        container.innerHTML = '';
+        let msgs = [];
+        const isAdmin = this.hasAdminAccess();
+
+        if (this.selectedChat.type === 'group') {
+            msgs = this.messages.filter(m => m.type === 'group' && m.groupId === this.selectedChat.id);
+        } else {
+            const uid = this.selectedChat.id;
+            msgs = this.messages.filter(m =>
+                (m.senderId === this.currentUser.id && m.receiverId === uid) ||
+                (m.senderId === uid && m.receiverId === this.currentUser.id)
+            );
+        }
+        msgs.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+        msgs.forEach(msg => {
+            const isSent = msg.senderId === this.currentUser.id;
+            const sender = isSent ? this.currentUser : this.users.find(u => u.id === msg.senderId);
+            const senderRole = sender ? this.roles.find(r => r.id === sender.roleId) : null;
+            const div = document.createElement('div');
+            div.className = `message ${isSent ? 'sent' : 'received'}`;
+
+            // Read receipt (skip if admin is reading in incognito)
+            let receiptHtml = '';
+            if (isSent) {
+                if (this.selectedChat.type === 'group') {
+                    const readBy = (msg.readBy || []).filter(id => id !== this.currentUser.id);
+                    const total = (this.selectedChat.data.members || []).filter(id => id !== this.currentUser.id).length;
+                    if (readBy.length === total && total > 0) {
+                        const time = msg.readAt ? ' · Lu à ' + this.formatTimeFull(msg.readAt) : '';
+                        receiptHtml = `<span class="read-receipt seen">✓✓ Lu par tous${time}</span>`;
+                    } else if (readBy.length > 0) {
+                        receiptHtml = `<span class="read-receipt seen">✓✓ Lu par ${readBy.length}/${total}</span>`;
+                    } else {
+                        receiptHtml = `<span class="read-receipt delivered">✓ Envoyé</span>`;
+                    }
+                } else {
+                    if (msg.read) {
+                        const time = msg.readAt ? ' · ' + this.formatTimeFull(msg.readAt) : '';
+                        receiptHtml = `<span class="read-receipt seen">✓✓ Lu${time}</span>`;
+                    } else {
+                        receiptHtml = `<span class="read-receipt delivered">✓ Envoyé</span>`;
+                    }
+                }
+            }
+
+            // Sender name for group
+            let senderName = '';
+            if (!isSent && this.selectedChat.type === 'group' && sender) {
+                const nc = (sender.verified && senderRole) ? senderRole.color : 'var(--text-muted)';
+                senderName = `<div style="font-size:0.75rem;font-weight:600;color:${nc};margin-bottom:3px;display:flex;align-items:center;gap:4px">${this.escapeHtml(sender.name)}${sender.verified && senderRole ? this.buildBadge(senderRole.color) : ''}</div>`;
+            }
+
+            // Admin delete button per message
+            const deleteBtn = isAdmin ? `<button class="msg-delete-btn" onclick="app.deleteMessage('${msg.id}')">🗑️</button>` : '';
+
+            div.innerHTML = `
+                ${senderName}
+                ${deleteBtn}
+                <div class="message-bubble">${this.escapeHtml(msg.content)}</div>
+                <div class="message-meta">
+                    <span>${this.formatTime(msg.timestamp)}</span>
+                    ${receiptHtml}
+                </div>`;
+            container.appendChild(div);
+        });
+        container.scrollTop = container.scrollHeight;
+    }
+
+    /* ===== SEND MESSAGE ===== */
+    async sendMessage() {
+        const input = document.getElementById('messageInput');
+        const content = input.value.trim();
+        if (!content || !this.selectedChat) return;
+
+        const msgData = this.selectedChat.type === 'group'
+            ? { id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2,5), type: 'group', groupId: this.selectedChat.id, senderId: this.currentUser.id, content, timestamp: new Date().toISOString(), readBy: [this.currentUser.id] }
+            : { id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2,5), senderId: this.currentUser.id, receiverId: this.selectedChat.id, content, timestamp: new Date().toISOString(), read: false };
+
+        // Optimistic update
+        this.messages.push(msgData);
+        input.value = '';
+        this.loadMessages();
+        this.loadConversations();
+
+        try {
+            const saved = await this.api('POST', '/api/messages', msgData);
+            // Replace temp with server version
+            const idx = this.messages.findIndex(m => m.id === msgData.id);
+            if (idx !== -1) this.messages[idx] = saved;
+        } catch { /* already shown */ }
+    }
+
+    /* ===== MARK AS READ ===== */
+    async doMarkAsRead() {
+        if (!this.selectedChat || this.selectedChat.type !== 'user') return;
+        if (this.incognitoMode) return; // Incognito: skip
+        try {
+            await this.api('PUT', '/api/messages/read', { senderId: this.selectedChat.id, receiverId: this.currentUser.id });
+            this.messages.forEach(m => {
+                if (m.senderId === this.selectedChat.id && m.receiverId === this.currentUser.id && !m.read) {
+                    m.read = true; m.readAt = new Date().toISOString();
+                }
+            });
+            this.loadConversations();
+        } catch {}
+    }
+
+    async doMarkGroupAsRead() {
+        if (!this.selectedChat || this.selectedChat.type !== 'group') return;
+        if (this.incognitoMode) return; // Incognito: skip
+        try {
+            await this.api('PUT', '/api/messages/read-group', { groupId: this.selectedChat.id, userId: this.currentUser.id });
+        } catch {}
+    }
+
+    /* ===== ADMIN DELETE OPERATIONS ===== */
+    async deleteMessage(msgId) {
+        if (!confirm('Supprimer ce message?')) return;
+        try {
+            await this.api('DELETE', `/api/messages/${msgId}`);
+            this.messages = this.messages.filter(m => m.id !== msgId);
+            this.loadMessages(); this.loadConversations();
+            this.showToast('Message supprimé');
+        } catch {}
+    }
+
+    deleteConversation() {
+        if (!this.selectedChat) return;
+        if (this.selectedChat.type === 'group') {
+            this.deleteGroup(this.selectedChat.id);
+        } else {
+            this.deleteConversationById(this.currentUser.id, this.selectedChat.id);
+        }
+    }
+
+    async deleteConversationById(userId1, userId2) {
+        if (!confirm('Supprimer toute cette conversation?')) return;
+        try {
+            await this.api('DELETE', `/api/messages/conversation/${userId1}/${userId2}`);
+            this.messages = this.messages.filter(m => !(
+                (m.senderId === userId1 && m.receiverId === userId2) ||
+                (m.senderId === userId2 && m.receiverId === userId1)
+            ));
+            if (this.selectedChat?.type === 'user' && (this.selectedChat.id === userId1 || this.selectedChat.id === userId2)) {
+                this.selectedChat = null;
+                document.getElementById('chatContent').classList.remove('active');
+                document.getElementById('noChatSelected').style.display = '';
+            }
+            this.loadConversations();
+            this.showToast('Conversation supprimée');
+        } catch {}
+    }
+
+    async deleteGroup(groupId) {
+        if (!confirm('Supprimer ce groupe et tous ses messages?')) return;
+        try {
+            await this.api('DELETE', `/api/groups/${groupId}`);
+            this.groups = this.groups.filter(g => g.id !== groupId);
+            this.messages = this.messages.filter(m => m.groupId !== groupId);
+            if (this.selectedChat?.type === 'group' && this.selectedChat.id === groupId) {
+                this.selectedChat = null;
+                document.getElementById('chatContent').classList.remove('active');
+                document.getElementById('noChatSelected').style.display = '';
+            }
+            this.loadConversations();
+            this.showToast('Groupe supprimé');
+        } catch {}
+    }
+
+    /* ===== GROUPS ===== */
+    openCreateGroupModal() {
+        const users = this.users.filter(u => u.id !== this.currentUser.id);
+        const list = document.getElementById('groupMembersList');
+        list.innerHTML = users.map(u => {
+            const role = this.roles.find(r => r.id === u.roleId);
+            return `<div class="group-member-item">
+                <input type="checkbox" value="${u.id}" id="gm_${u.id}">
+                <div class="contact-avatar" style="width:32px;height:32px;font-size:0.75rem;background:${role?.color||'#667eea'}">${this.getInitials(u.name)}</div>
+                <label for="gm_${u.id}" style="cursor:pointer;flex:1">${this.escapeHtml(u.name)} <span style="color:var(--text-muted);font-size:0.8rem">${this.escapeHtml(role?.name||'')}</span></label>
+            </div>`;
+        }).join('');
+        document.getElementById('groupEmojiPicker').querySelectorAll('span').forEach(s => {
+            s.style.border = s.dataset.emoji === this.selectedGroupEmoji ? '2px solid var(--accent)' : '2px solid transparent';
+            s.onclick = () => {
+                this.selectedGroupEmoji = s.dataset.emoji;
+                document.getElementById('groupEmojiPicker').querySelectorAll('span').forEach(x => x.style.border = '2px solid transparent');
+                s.style.border = '2px solid var(--accent)';
+            };
+        });
+        document.getElementById('groupName').value = '';
+        document.getElementById('createGroupModal').classList.add('active');
+    }
+
+    async createGroup() {
+        const name = document.getElementById('groupName').value.trim();
+        if (!name) { this.showToast('Donnez un nom au groupe', 'error'); return; }
+        const checked = [...document.querySelectorAll('#groupMembersList input:checked')].map(i => i.value);
+        if (checked.length === 0) { this.showToast('Sélectionnez au moins un membre', 'error'); return; }
+        const members = [...checked, this.currentUser.id];
+        try {
+            const newGroup = await this.api('POST', '/api/groups', { name, emoji: this.selectedGroupEmoji, members, createdBy: this.currentUser.id });
+            this.groups.push(newGroup);
+            document.getElementById('createGroupModal').classList.remove('active');
+            this.showToast(`Groupe "${name}" créé!`);
+            this.loadConversations();
+            this.openGroupChat(newGroup);
+        } catch {}
+    }
+
+    /* ===== BROADCAST (ADMIN) ===== */
+    loadBroadcastSection() {
+        const users = this.users.filter(u => u.id !== this.currentUser.id);
+        const chips = document.getElementById('broadcastChips');
+        chips.innerHTML = users.map(u => {
+            const role = this.roles.find(r => r.id === u.roleId);
+            const sel = this.broadcastSelected.has(u.id);
+            return `<div class="chip${sel?' selected':''}" data-uid="${u.id}" onclick="app.toggleBroadcastUser('${u.id}',this)">
+                <span style="width:20px;height:20px;border-radius:50%;background:${role?.color||'#667eea'};display:inline-flex;align-items:center;justify-content:center;font-size:0.65rem;font-weight:bold">${this.getInitials(u.name)}</span>
+                ${this.escapeHtml(u.name)}
+            </div>`;
+        }).join('');
+    }
+
+    toggleBroadcastUser(uid, el) {
+        if (this.broadcastSelected.has(uid)) { this.broadcastSelected.delete(uid); el.classList.remove('selected'); }
+        else { this.broadcastSelected.add(uid); el.classList.add('selected'); }
+    }
+
+    selectAllBroadcast() {
+        this.users.filter(u => u.id !== this.currentUser.id).forEach(u => this.broadcastSelected.add(u.id));
+        this.loadBroadcastSection();
+    }
+    clearBroadcast() { this.broadcastSelected.clear(); this.loadBroadcastSection(); }
+
+    async sendBroadcast() {
+        const content = document.getElementById('broadcastMessage').value.trim();
+        if (!content) { this.showToast('Écrivez un message', 'error'); return; }
+        if (this.broadcastSelected.size === 0) { this.showToast('Sélectionnez au moins un destinataire', 'error'); return; }
+
+        const sends = [...this.broadcastSelected].map(uid =>
+            this.api('POST', '/api/messages', {
+                id: 'msg_' + Date.now() + '_' + uid,
+                senderId: this.currentUser.id,
+                receiverId: uid,
+                content: '📢 [Broadcast] ' + content,
+                timestamp: new Date().toISOString(),
+                read: false
+            })
+        );
+        await Promise.all(sends);
+        document.getElementById('broadcastMessage').value = '';
+        const count = this.broadcastSelected.size;
+        this.broadcastSelected.clear();
+        this.loadBroadcastSection();
+        await this.loadAllData();
+        this.loadConversations();
+        this.showToast(`Message envoyé à ${count} utilisateur(s)!`);
+    }
+
+    /* ===== SEARCH ===== */
+    handleSearch(q) {
+        q = q.toLowerCase();
+        const isMsgs = !document.getElementById('conversationsList').classList.contains('hidden');
+        const items = document.querySelectorAll(isMsgs ? '.conversation-item' : '.contact-item');
+        items.forEach(item => {
+            const name = item.querySelector('.contact-name')?.textContent?.toLowerCase() || '';
+            item.style.display = name.includes(q) ? '' : 'none';
+        });
+    }
+
+    /* ===== FORMAT TIME ===== */
+    formatTime(ts) {
+        const d = new Date(ts), now = new Date(), diff = now - d;
+        if (diff < 86400000 && d.getDate() === now.getDate()) return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        if (diff < 604800000) return d.toLocaleDateString('fr-FR', { weekday: 'short' });
+        return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+    }
+    formatTimeFull(ts) { return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+    escapeHtml(t) { const d = document.createElement('div'); d.textContent = t||''; return d.innerHTML; }
+
+    showToast(msg, type = 'success') {
+        const c = document.getElementById('toastContainer');
+        const t = document.createElement('div');
+        t.className = `toast ${type}`;
+        t.innerHTML = `<span>${type === 'success' ? '✅' : '❌'}</span><span>${msg}</span>`;
+        c.appendChild(t);
+        setTimeout(() => t.remove(), 3000);
+    }
+
+    /* ===== ADMIN ===== */
+    async loadAdminData() {
+        await this.loadAllData();
+        this.loadUsersTable();
+        this.loadRolesTable();
+        this.loadMessagesStats();
+        this.loadBroadcastSection();
+    }
+
+    loadUsersTable() {
+        document.getElementById('usersTableBody').innerHTML = this.users.map(user => {
+            const role = this.roles.find(r => r.id === user.roleId);
+            const avatarHtml = user.avatar
+                ? `<img src="${API_BASE}${user.avatar}" style="width:35px;height:35px;border-radius:50%;object-fit:cover" alt="">`
+                : `<div class="contact-avatar" style="width:35px;height:35px;font-size:0.8rem;background:${role?.color||'#667eea'}">${this.getInitials(user.name)}</div>`;
+            return `<tr>
+                <td><div style="display:flex;align-items:center;gap:10px">${avatarHtml}${this.escapeHtml(user.name)}</div></td>
+                <td>${this.escapeHtml(user.email)}</td>
+                <td><span class="role-badge"><span class="color-preview" style="background:${role?.color||'#667eea'}"></span>${this.escapeHtml(role?.name||'Non défini')}</span></td>
+                <td>${user.verified ? `<span style="color:${role?.color||'#1da1f2'}">${this.buildBadge(role?.color)} Certifié</span>` : '<span style="color:var(--text-muted)">—</span>'}</td>
+                <td><div class="user-actions">
+                    <button class="btn btn-secondary btn-small" onclick="app.editUser('${user.id}')">✏️ Modifier</button>
+                    ${user.email !== this.ADMIN_EMAIL ? `<button class="btn btn-danger btn-small" onclick="app.deleteUser('${user.id}')">🗑️</button>` : ''}
+                </div></td>
+            </tr>`;
+        }).join('');
+    }
+
+    loadRolesTable() {
+        document.getElementById('rolesTableBody').innerHTML = this.roles.map(role => {
+            const cnt = this.users.filter(u => u.roleId === role.id).length;
+            return `<tr>
+                <td><span class="role-badge"><span class="color-preview" style="background:${role.color}"></span>${this.escapeHtml(role.name)}</span></td>
+                <td><span class="color-preview" style="background:${role.color};display:inline-block"></span> ${role.color}</td>
+                <td>${role.verified ? `<span style="color:${role.color}">${this.buildBadge(role.color)} Oui</span>` : 'Non'}</td>
+                <td>${role.isAdmin ? '<span style="color:#f5a623">⚙️ Admin</span>' : '—'}</td>
+                <td>${cnt} utilisateur(s)</td>
+                <td>${!role.isSystem ? `<button class="btn btn-danger btn-small" onclick="app.deleteRole('${role.id}')">🗑️</button>` : '<span style="color:var(--text-muted);font-size:0.85rem">Système</span>'}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    loadMessagesStats() {
+        const messages = this.messages;
+        const today = new Date().toDateString();
+        const todayMsgs = messages.filter(m => new Date(m.timestamp).toDateString() === today).length;
+        document.getElementById('messagesStats').innerHTML = `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px">
+                <div style="background:var(--primary);padding:25px;border-radius:12px;text-align:center"><h4 style="color:var(--text-muted);font-size:0.9rem">Total Messages</h4><p style="font-size:2.5rem;font-weight:bold;color:var(--accent)">${messages.length}</p></div>
+                <div style="background:var(--primary);padding:25px;border-radius:12px;text-align:center"><h4 style="color:var(--text-muted);font-size:0.9rem">Aujourd'hui</h4><p style="font-size:2.5rem;font-weight:bold;color:var(--success)">${todayMsgs}</p></div>
+                <div style="background:var(--primary);padding:25px;border-radius:12px;text-align:center"><h4 style="color:var(--text-muted);font-size:0.9rem">Utilisateurs</h4><p style="font-size:2.5rem;font-weight:bold;color:#667eea">${this.users.length}</p></div>
+                <div style="background:var(--primary);padding:25px;border-radius:12px;text-align:center"><h4 style="color:var(--text-muted);font-size:0.9rem">Groupes</h4><p style="font-size:2.5rem;font-weight:bold;color:#f5a623">${this.groups.length}</p></div>
+            </div>`;
+    }
+
+    async createRole() {
+        const name = document.getElementById('newRoleName').value.trim();
+        const color = document.getElementById('newRoleColor').value;
+        const verified = document.getElementById('newRoleVerified').checked;
+        const isAdmin = document.getElementById('newRoleAdmin').checked;
+        if (!name) { this.showToast('Veuillez entrer un nom de rôle', 'error'); return; }
+        try {
+            const role = await this.api('POST', '/api/roles', { name, color, verified, isAdmin });
+            this.roles.push(role);
+            document.getElementById('newRoleName').value = '';
+            document.getElementById('newRoleVerified').checked = false;
+            document.getElementById('newRoleAdmin').checked = false;
+            this.loadRolesTable();
+            this.showToast(`Rôle "${name}" créé!`);
+        } catch {}
+    }
+
+    async deleteRole(roleId) {
+        if (!confirm('Supprimer ce rôle? Les membres seront basculés sur Employé.')) return;
+        try {
+            await this.api('DELETE', `/api/roles/${roleId}`);
+            this.roles = this.roles.filter(r => r.id !== roleId);
+            this.users.forEach(u => { if (u.roleId === roleId) u.roleId = 'employee'; });
+            this.loadRolesTable(); this.loadUsersTable();
+            this.showToast('Rôle supprimé');
+        } catch {}
+    }
+
+    editUser(userId) {
+        const user = this.users.find(u => u.id === userId);
+        if (!user) return;
+        document.getElementById('editUserId').value = userId;
+        document.getElementById('editUserName').value = user.name;
+        document.getElementById('editUserVerified').checked = user.verified;
+        document.getElementById('editUserRole').innerHTML = this.roles.map(r =>
+            `<option value="${r.id}" ${user.roleId === r.id ? 'selected' : ''}>${this.escapeHtml(r.name)}${r.isAdmin?' (Admin)':''}</option>`
+        ).join('');
+        document.getElementById('editUserModal').classList.add('active');
+    }
+
+    async saveUserEdit() {
+        const userId = document.getElementById('editUserId').value;
+        const name = document.getElementById('editUserName').value;
+        const roleId = document.getElementById('editUserRole').value;
+        const verified = document.getElementById('editUserVerified').checked;
+        try {
+            const updated = await this.api('PUT', `/api/users/${userId}`, { name, roleId, verified });
+            const idx = this.users.findIndex(u => u.id === userId);
+            if (idx !== -1) this.users[idx] = { ...this.users[idx], ...updated };
+            if (userId === this.currentUser.id) { this.currentUser = { ...this.currentUser, ...updated }; this.updateUserInfo(); }
+            document.getElementById('editUserModal').classList.remove('active');
+            this.loadUsersTable();
+            this.showToast('Utilisateur modifié');
+            this.checkAdminPermission();
+        } catch {}
+    }
+
+    async deleteUser(userId) {
+        if (!confirm('Supprimer cet utilisateur?')) return;
+        try {
+            await this.api('DELETE', `/api/users/${userId}`);
+            this.users = this.users.filter(u => u.id !== userId);
+            this.messages = this.messages.filter(m => m.senderId !== userId && m.receiverId !== userId);
+            this.loadUsersTable();
+            this.loadConversations();
+            this.showToast('Utilisateur supprimé');
+        } catch {}
+    }
+
+    async saveSettings() {
+        const name = document.getElementById('settingsName').value;
+        const pw = document.getElementById('settingsPassword').value;
+        const body = { name };
+        if (pw) body.password = pw;
+        try {
+            const updated = await this.api('PUT', `/api/users/${this.currentUser.id}`, body);
+            this.currentUser = { ...this.currentUser, ...updated };
+            const idx = this.users.findIndex(u => u.id === this.currentUser.id);
+            if (idx !== -1) this.users[idx] = { ...this.users[idx], ...updated };
+            this.updateUserInfo();
+            document.getElementById('settingsModal').classList.remove('active');
+            document.getElementById('settingsPassword').value = '';
+            this.showToast('Paramètres enregistrés');
+        } catch {}
+    }
+
+    /* ===== BIND EVENTS ===== */
+    bindEvents() {
+        document.querySelectorAll('.auth-tab').forEach(tab => {
+            tab.addEventListener('click', e => {
+                document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+                e.target.classList.add('active');
+                const tn = e.target.dataset.tab;
+                document.getElementById('loginForm').classList.toggle('hidden', tn !== 'login');
+                document.getElementById('registerForm').classList.toggle('hidden', tn !== 'register');
+            });
+        });
+        document.getElementById('loginForm').addEventListener('submit', e => { e.preventDefault(); this.handleLogin(); });
+        document.getElementById('registerForm').addEventListener('submit', e => { e.preventDefault(); this.handleRegister(); });
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            clearInterval(this.refreshInterval);
+            if (this.socket) this.socket.disconnect();
+            localStorage.removeItem('mp_session');
+            this.currentUser = null;
+            this.selectedChat = null;
+            this.incognitoMode = false;
+            document.getElementById('chatContent').classList.remove('active');
+            document.getElementById('noChatSelected').style.display = '';
+            this.showAuth();
+            this.showToast('Déconnexion réussie');
+        });
+
+        document.querySelectorAll('.nav-tab').forEach(tab => {
+            tab.addEventListener('click', e => {
+                document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+                e.target.classList.add('active');
+                const n = e.target.dataset.nav;
+                document.getElementById('conversationsList').classList.toggle('hidden', n !== 'messages');
+                document.getElementById('contactsList').classList.toggle('hidden', n !== 'contacts');
+                if (n === 'contacts') this.loadContacts();
+                if (n === 'messages') this.loadConversations();
+            });
+        });
+
+        document.getElementById('searchInput').addEventListener('input', e => this.handleSearch(e.target.value));
+        document.getElementById('sendBtn').addEventListener('click', () => this.sendMessage());
+        document.getElementById('messageInput').addEventListener('keypress', e => { if (e.key === 'Enter') this.sendMessage(); });
+
+        document.getElementById('adminBtn').addEventListener('click', () => {
+            document.getElementById('adminPanel').classList.add('active');
+            this.loadAdminData();
+        });
+        document.getElementById('closeAdminBtn').addEventListener('click', () => document.getElementById('adminPanel').classList.remove('active'));
+
+        document.querySelectorAll('.admin-tab').forEach(tab => {
+            tab.addEventListener('click', e => {
+                document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+                e.target.classList.add('active');
+                document.querySelectorAll('.admin-section').forEach(s => s.classList.remove('active'));
+                document.getElementById(`${e.target.dataset.admin}Section`).classList.add('active');
+                if (e.target.dataset.admin === 'broadcast') this.loadBroadcastSection();
+            });
+        });
+
+        document.getElementById('createRoleBtn').addEventListener('click', () => this.createRole());
+
+        document.getElementById('settingsBtn').addEventListener('click', () => {
+            document.getElementById('settingsModal').classList.add('active');
+            document.getElementById('settingsName').value = this.currentUser.name;
+            document.getElementById('settingsEmail').value = this.currentUser.email;
+            // Show avatar section for admins
+            const avatarSection = document.getElementById('avatarSection');
+            if (this.hasAdminAccess()) {
+                avatarSection.style.display = 'flex';
+                this.refreshSettingsAvatar();
+            } else {
+                avatarSection.style.display = 'none';
+            }
+        });
+        document.getElementById('closeSettingsBtn').addEventListener('click', () => document.getElementById('settingsModal').classList.remove('active'));
+        document.getElementById('settingsForm').addEventListener('submit', e => { e.preventDefault(); this.saveSettings(); });
+
+        document.getElementById('closeEditUserBtn').addEventListener('click', () => document.getElementById('editUserModal').classList.remove('active'));
+        document.getElementById('editUserForm').addEventListener('submit', e => { e.preventDefault(); this.saveUserEdit(); });
+
+        document.getElementById('newGroupBtn').addEventListener('click', () => this.openCreateGroupModal());
+    }
+}
+
+const app = new MartinezMessenger();
+</script>
+</body>
+</html>
